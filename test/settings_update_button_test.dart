@@ -8,7 +8,7 @@ import 'package:prox/widgets/settings_update_button.dart';
 class _Updates extends LoginUpdateCheckService {
   _Updates(Future<UpdateConfigSnapshot> Function(bool) load)
     : super.forTesting(
-        versionLoader: () async => '0.22.1+36',
+        versionLoader: () async => '0.22.2-rc.1+37',
         configLoader: load,
       );
 
@@ -71,7 +71,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Installed: v0.22.1+36. Release: v0.22.0+34.'),
+        find.textContaining('Installed: v0.22.2-rc.1+37. Release: v0.22.0+34.'),
         findsOneWidget,
       );
       expect(find.textContaining('No downgrade'), findsOneWidget);
@@ -83,9 +83,9 @@ void main() {
     'a failed link can retry the offered release without claiming an installation',
     (tester) async {
       const url =
-          'https://github.com/marolam/prox/releases/download/v0.22.2%2B37/app-release.apk';
+          'https://github.com/marolam/prox/releases/download/v0.22.2%2B38/app-release.apk';
       const snapshot = UpdateConfigSnapshot({
-        'update_latest_version_android': '0.22.2+37',
+        'update_latest_version_android': '0.22.2+38',
         'update_download_url': url,
       });
       final service = _Updates((_) async => snapshot)..canOpen = false;
@@ -99,7 +99,7 @@ void main() {
       service.canOpen = true;
       await tester.tap(find.text('Update to latest'));
       await tester.pumpAndSettle();
-      expect(service.launches, [(url, '0.22.2+37'), (url, '0.22.2+37')]);
+      expect(service.launches, [(url, '0.22.2+38'), (url, '0.22.2+38')]);
       expect(find.textContaining('Finish installing'), findsOneWidget);
     },
   );
