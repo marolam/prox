@@ -21,6 +21,20 @@ The first-steps checklist records:
 - Learning requests, chat, and meetups.
 - Learning the invitation process, not sending an invitation.
 
+Quick setup keeps the draft on screen if saving fails. An empty final field
+explains what is missing; a slow selfie upload or unconfirmed profile write
+offers a retry instead of leaving **Finish** busy indefinitely. In the full
+profile editor the first keyword added to each empty matching section starts
+active; tap it to change this before saving. Both sections need an active
+keyword.
+
+After profile creation, **Continue setup** on the presence rehearsal records
+that you have seen it and resumes the normal account, permission, and referral
+checks. You do not need to claim you have practiced any of the steps to enter
+the app. If the acknowledgement cannot be saved, retry from the same screen.
+If you are waiting for in-person verification, **Set up my profile** lets you
+finish the profile without unlocking matching, chats, or recruiting.
+
 No recruitment quota, invitation, match, or reward is required to complete the
 learning checklist. A locally growing community can provide more opportunities,
 but no connection or reward is promised.
