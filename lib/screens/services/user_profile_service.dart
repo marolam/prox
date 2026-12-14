@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:developer" as dev;
 
 import "package:cloud_firestore/cloud_firestore.dart";
@@ -268,7 +269,9 @@ class UserProfile {
 }
 
 class UserProfileService {
-  UserProfileService._();
+  UserProfileService._() : _db = FirebaseFirestore.instance;
+  @visibleForTesting
+  UserProfileService.forTesting(this._db);
   static final UserProfileService instance = UserProfileService._();
 
   final Map<String, UserProfile> _profileCache = <String, UserProfile>{};
@@ -294,7 +297,7 @@ class UserProfileService {
     "PROX_STORAGE_BUCKET",
   );
 
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
   late final FirebaseStorage _storage = _createStorage();
 
   Future<List<String>> _filterModeratedKeywords(List<String> values) async {
@@ -580,12 +583,26 @@ class UserProfileService {
     int? availabilityMinutes,
     int? ageYears,
   }) async {
-    if (searchingFor != null) {
-      searchingFor = await _filterModeratedKeywords(searchingFor);
+    Future<List<String>?> check(List<String>? values, String section) async {
+      if (values == null) return null;
+      final allowed = await _filterModeratedKeywords(values);
+      if (allowed.isEmpty) {
+        throw StateError("Choose another active keyword for $section before saving.");
+      }
+      return allowed;
     }
-    if (canProvide != null) {
-      canProvide = await _filterModeratedKeywords(canProvide);
-    }
+
+    final moderated = await Future.wait([
+      check(searchingFor, "Looking For"),
+      check(canProvide, "Can Provide"),
+    ]).timeout(
+      const Duration(seconds: 12),
+      onTimeout: () => throw TimeoutException(
+        "Keyword check timed out. Check your connection and try again.",
+      ),
+    );
+    searchingFor = moderated[0];
+    canProvide = moderated[1];
     final userRef = _usersRef(uid);
     final payload = <String, Object?>{};
 
@@ -636,7 +653,14 @@ class UserProfileService {
     payload["updatedAt"] = FieldValue.serverTimestamp();
 
     try {
-      await userRef.set(payload, SetOptions(merge: true));
+      await userRef.set(payload, SetOptions(merge: true)).timeout(
+        const Duration(seconds: 12),
+        onTimeout: () => throw TimeoutException(
+          "Profile save was not confirmed. Check your connection and retry.",
+        ),
+      );
+    } on TimeoutException {
+      rethrow;
     } on FirebaseException catch (e, st) {
       dev.log(
         "[Profile] upsert /users/$uid failed code=${e.code} message=${e.message ?? ""}",

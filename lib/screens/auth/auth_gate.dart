@@ -123,7 +123,7 @@ class _ProfileGate extends StatefulWidget {
 }
 
 class _ProfileGateState extends State<_ProfileGate> {
-  late final Future<_ProfileGateDecision> _decision = _loadDecision();
+  late Future<_ProfileGateDecision> _decision = _loadDecision();
 
   Future<_ProfileGateDecision> _loadDecision() async {
     final FirebaseFirestore db = FirebaseFirestore.instance;
@@ -210,7 +210,17 @@ class _ProfileGateState extends State<_ProfileGate> {
             return const OnboardingScreen();
           case _ProfileGateRoute.presenceRehearsal:
             ReferralAttribution.instance.markProfileComplete(uid: widget.uid);
-            return PresenceRehearsalScreen(uid: widget.uid);
+            return PresenceRehearsalScreen(
+              uid: widget.uid,
+              onComplete: () {
+                if (!mounted || FirebaseAuth.instance.currentUser?.uid != widget.uid) {
+                  return;
+                }
+                setState(() {
+                  _decision = Future.value(const _ProfileGateDecision.home());
+                });
+              },
+            );
           case _ProfileGateRoute.home:
             ReferralAttribution.instance.markProfileComplete(uid: widget.uid);
             return _PostAuthBootstrapShell(uid: widget.uid);

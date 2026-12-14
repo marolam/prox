@@ -12,14 +12,13 @@ This repo now has a Flutter iOS host project under `ios/` for the Prox app bundl
 
 ## First Mac Setup
 
-Run these from a Mac with Xcode, CocoaPods, Flutter, and the iPhone trusted by macOS:
+Use Xcode 26 with Flutter's default Swift Package Manager integration for
+Firebase. Keep CocoaPods installed for plugins that still need it. With the
+iPhone trusted by macOS, run:
 
 ```sh
 flutter doctor -v
 flutter pub get
-cd ios
-pod install
-cd ..
 flutter devices
 ```
 
@@ -52,9 +51,9 @@ Workflow file: `.github/workflows/ios_cloud_compile.yml`
 
 What it does:
 
-- Runs on `macos-14`
-- Runs `flutter pub get` + `flutter analyze`
-- Compiles iOS with `flutter build ios --release --no-codesign`
+- Runs on `macos-15` with Xcode 26
+- Runs `flutter pub get`, `flutter analyze`, and the full Flutter test suite
+- Compiles the unsigned simulator app with `flutter build ios --simulator --debug`
 - Uploads `Runner-no-codesign.zip` as a build artifact
 
 How to run from PC:

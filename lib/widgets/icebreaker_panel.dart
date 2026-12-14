@@ -7,6 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:prox/services/icebreaker_service.dart';
 import 'package:prox/services/location_privacy_service.dart';
+import 'package:prox/widgets/prox_circle_face.dart';
 
 const _signalColors = <Color>[
   Color(0xFFFFB74D),
@@ -60,10 +61,12 @@ class IcebreakerPanel extends StatefulWidget {
     required this.uid,
     required this.onMode,
     required this.circleKey,
+    required this.orbit,
   });
   final String uid;
   final Future<void> Function() onMode;
   final Key circleKey;
+  final Animation<double> orbit;
 
   @override
   State<IcebreakerPanel> createState() => _IcebreakerPanelState();
@@ -174,6 +177,7 @@ class _IcebreakerPanelState extends State<IcebreakerPanel>
       builder: (context, _) => IcebreakerView(
         service: _service,
         circleKey: widget.circleKey,
+        orbit: widget.orbit,
         locationEnabled: LocationPrivacyService.instance.locationEnabled,
         onMode: _chooseMode,
         onConfirm: _confirmEncounter,
@@ -188,6 +192,7 @@ class IcebreakerView extends StatelessWidget {
     super.key,
     required this.service,
     required this.circleKey,
+    required this.orbit,
     required this.locationEnabled,
     required this.onMode,
     required this.onConfirm,
@@ -195,6 +200,7 @@ class IcebreakerView extends StatelessWidget {
   });
   final IcebreakerService service;
   final Key circleKey;
+  final Animation<double> orbit;
   final bool locationEnabled;
   final VoidCallback onMode;
   final VoidCallback onConfirm;
@@ -292,7 +298,7 @@ class IcebreakerView extends StatelessWidget {
             ],
           ),
           const Text(
-            'Open to a spontaneous hello. No match cards, chat requests, or obligation to respond.',
+            'The waving hand means you are open to a hello. No match cards, chat requests, or obligation to respond.',
           ),
           const SizedBox(height: 24),
           Center(
@@ -307,12 +313,10 @@ class IcebreakerView extends StatelessWidget {
                 duration: const Duration(milliseconds: 700),
                 width: 196,
                 height: 196,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: nearby ? glow : Colors.grey,
-                    width: 3,
-                  ),
+                  border: nearby ? Border.all(color: glow, width: 3) : null,
                   color: glow.withValues(alpha: strength / 2),
                   boxShadow: nearby
                       ? [
@@ -324,27 +328,23 @@ class IcebreakerView extends StatelessWidget {
                         ]
                       : [],
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      primary == null
-                          ? Icons.waving_hand_outlined
-                          : _signalSymbols[primary.symbolIndex],
-                      size: 56,
-                      color: nearby ? glow : Colors.grey,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'ICEBREAKER',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    if (primary != null) Text(primary.mark),
-                  ],
+                child: AnimatedBuilder(
+                  animation: orbit,
+                  builder: (context, _) =>
+                      ProxCircleFace.icebreaker(phase: orbit.value),
                 ),
               ),
             ),
           ),
+          if (primary != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(_signalSymbols[primary.symbolIndex], color: glow),
+                const SizedBox(width: 6),
+                Text(primary.mark),
+              ],
+            ),
           const SizedBox(height: 24),
           if (!locationEnabled)
             const Text(
@@ -354,7 +354,7 @@ class IcebreakerView extends StatelessWidget {
             Text(service.error!)
           else if (!live)
             const Text(
-              'Refreshing proximity. Signals stay dark until a fresh observation arrives.',
+              'Checking proximity. A separate halo appears when someone is nearby.',
             )
           else if (!nearby) ...[
             const Text(

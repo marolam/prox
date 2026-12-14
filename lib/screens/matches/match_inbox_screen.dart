@@ -25,6 +25,7 @@ import "package:prox/services/matching/active_mode_policy_service.dart";
 import "package:prox/services/matching/matching_mode_service.dart";
 import "package:prox/services/matching/matching_runtime_service.dart";
 import "package:prox/widgets/prox_circle_hold.dart";
+import "package:prox/widgets/prox_circle_face.dart";
 import "package:prox/screens/treasure_hunt/treasure_compass_panel.dart";
 import "package:prox/services/matching/match_pipeline.dart";
 import "package:prox/services/meetup_service.dart";
@@ -228,7 +229,7 @@ class _MatchInboxScreenState extends State<MatchInboxScreen>
       case MatchingModeKind.travel:
         return const Color(0xFF4CB8F7);
       case MatchingModeKind.icebreaker:
-        return const Color(0xFFFF8A3D);
+        return ProxCircleFace.icebreakerAccent;
       case MatchingModeKind.normal:
         return discovery.normalMode == NormalMatchMode.active
             ? const Color(0xFF22DE74)
@@ -1312,8 +1313,6 @@ class _MatchInboxScreenState extends State<MatchInboxScreen>
     MatchDiscoverySettings discovery,
     ColorScheme cs,
   ) {
-    _syncOrbitAnimation(discovery);
-
     final accent = _proxCircleAccentColor(discovery);
     final bool isNormalMode = discovery.modeKind == MatchingModeKind.normal;
     final bool isOffMode = discovery.modeKind == MatchingModeKind.off;
@@ -1405,322 +1404,154 @@ class _MatchInboxScreenState extends State<MatchInboxScreen>
                             );
                           },
                         ),
-                      Container(
-                        width: 178,
-                        height: 178,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: accent, width: 4),
-                          gradient: RadialGradient(
-                            colors: [
-                              cs.surface.withValues(alpha: 0.82),
-                              cs.surface.withValues(alpha: 0.42),
-                            ],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: isOffMode
-                                  ? Colors.transparent
-                                  : accent.withValues(alpha: 0.34),
-                              blurRadius: isOffMode ? 0 : 30,
-                              spreadRadius: isOffMode ? 0 : 3,
-                            ),
-                          ],
-                        ),
-                        child: AnimatedBuilder(
-                          animation: _orbitController,
-                          builder: (context, _) {
-                            final angle = animateOrbit
-                                ? _orbitController.value * (2 * math.pi)
-                                : 0.0;
-                            return Stack(
-                              children: [
-                                Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      AnimatedBuilder(
-                                        animation: _orbitController,
-                                        builder: (context, __) {
-                                          final pulse = isOffMode
-                                              ? 0.0
-                                              : (0.68 +
-                                                    (0.32 *
-                                                        math
-                                                            .sin(
-                                                              _orbitController
-                                                                      .value *
-                                                                  math.pi *
-                                                                  2,
-                                                            )
-                                                            .abs()));
-                                          return Container(
-                                            width: 104,
-                                            height: 104,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: const Color(0xFF35A4FF)
-                                                      .withValues(
-                                                        alpha: pulse * 0.75,
-                                                      ),
-                                                  blurRadius: 28,
-                                                  spreadRadius: 2,
-                                                ),
-                                              ],
+                      AnimatedBuilder(
+                        animation: _orbitController,
+                        builder: (context, _) {
+                          final angle = animateOrbit
+                              ? _orbitController.value * (2 * math.pi)
+                              : 0.0;
+                          return ProxCircleFace(
+                            phase: _orbitController.value,
+                            accent: accent,
+                            label: _modeCircleLabel(discovery),
+                            subtitle: isNormalMode
+                                ? discovery.normalMode.name.toUpperCase()
+                                : null,
+                            off: isOffMode,
+                            overlays: [
+                              if (discovery.modeKind ==
+                                      MatchingModeKind.treasureHunt &&
+                                  animateOrbit)
+                                Positioned.fill(
+                                  child: Transform.rotate(
+                                    angle: -angle,
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 13,
+                                        ),
+                                        child: Icon(
+                                          Icons.explore,
+                                          size: 16,
+                                          color: accent.withValues(alpha: 0.9),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (discovery.modeKind ==
+                                      MatchingModeKind.travel &&
+                                  animateOrbit)
+                                Positioned.fill(
+                                  child: Transform.rotate(
+                                    angle: angle * 1.35,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 12,
+                                        ),
+                                        child: Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: accent.withValues(
+                                              alpha: 0.86,
                                             ),
-                                            child: const Center(
-                                              child: ColorFiltered(
-                                                colorFilter:
-                                                    ColorFilter.matrix(<double>[
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      255,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      255,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      0,
-                                                      255,
-                                                      0.596,
-                                                      2.002,
-                                                      0.202,
-                                                      0,
-                                                      -180,
-                                                    ]),
-                                                child: Image(
-                                                  image: AssetImage(
-                                                    "img/prox-logo-new-lettering.png",
-                                                  ),
-                                                  width: 92,
-                                                  height: 92,
-                                                  fit: BoxFit.contain,
-                                                  filterQuality:
-                                                      FilterQuality.high,
-                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (isListenMode && animateOrbit)
+                                Positioned(
+                                  left: 58,
+                                  right: 58,
+                                  bottom: 42,
+                                  child: AnimatedBuilder(
+                                    animation: _orbitController,
+                                    builder: (context, __) {
+                                      final p =
+                                          0.42 +
+                                          (0.58 *
+                                              math
+                                                  .sin(
+                                                    _orbitController.value *
+                                                        math.pi *
+                                                        2,
+                                                  )
+                                                  .abs());
+                                      return Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: List<Widget>.generate(5, (i) {
+                                          final h =
+                                              4 + ((i.isEven ? p : 1 - p) * 10);
+                                          return Container(
+                                            width: 4,
+                                            height: h,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              color: accent.withValues(
+                                                alpha: 0.88,
                                               ),
                                             ),
                                           );
-                                        },
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        _modeCircleLabel(discovery),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 1.0,
-                                              color: accent.withValues(
-                                                alpha: 0.92,
-                                              ),
-                                            ),
-                                      ),
-                                      if (isNormalMode)
-                                        Text(
-                                          discovery.normalMode ==
-                                                  NormalMatchMode.active
-                                              ? "ACTIVE"
-                                              : "PASSIVE",
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: 0.8,
-                                                color: cs.onSurface.withValues(
-                                                  alpha: 0.78,
-                                                ),
-                                              ),
-                                        ),
-                                    ],
+                                        }),
+                                      );
+                                    },
                                   ),
                                 ),
-                                Positioned.fill(
-                                  child: animateOrbit
-                                      ? Transform.rotate(
-                                          angle: angle,
-                                          child: Align(
-                                            alignment: Alignment.topCenter,
-                                            child: Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: 14,
-                                              ),
-                                              child: Container(
-                                                width: 10,
-                                                height: 10,
-                                                decoration: BoxDecoration(
-                                                  shape: BoxShape.circle,
-                                                  color: accent.withValues(
-                                                    alpha: 0.92,
-                                                  ),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: accent.withValues(
-                                                        alpha: 0.7,
-                                                      ),
-                                                      blurRadius: 12,
-                                                      spreadRadius: 1,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        )
-                                      : const SizedBox.shrink(),
+                              if (showActiveDot)
+                                Positioned(
+                                  top: 18,
+                                  right: 28,
+                                  child: Container(
+                                    width: 18,
+                                    height: 18,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: accent,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: accent.withValues(alpha: 0.5),
+                                          blurRadius: 10,
+                                          spreadRadius: 1,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                if (discovery.modeKind ==
-                                        MatchingModeKind.treasureHunt &&
-                                    animateOrbit)
-                                  Positioned.fill(
-                                    child: Transform.rotate(
-                                      angle: -angle,
-                                      child: Align(
-                                        alignment: Alignment.bottomCenter,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 13,
-                                          ),
-                                          child: Icon(
-                                            Icons.explore,
-                                            size: 16,
-                                            color: accent.withValues(
-                                              alpha: 0.9,
-                                            ),
-                                          ),
-                                        ),
+                              if (isListenMode)
+                                Positioned(
+                                  top: 18,
+                                  right: 28,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: cs.surface.withValues(alpha: 0.90),
+                                      border: Border.all(
+                                        color: accent.withValues(alpha: 0.8),
                                       ),
                                     ),
-                                  ),
-                                if (discovery.modeKind ==
-                                        MatchingModeKind.travel &&
-                                    animateOrbit)
-                                  Positioned.fill(
-                                    child: Transform.rotate(
-                                      angle: angle * 1.35,
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 12,
-                                          ),
-                                          child: Container(
-                                            width: 8,
-                                            height: 8,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: accent.withValues(
-                                                alpha: 0.86,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
+                                    child: Icon(
+                                      discovery.listenRole ==
+                                              ListenMatchRole.speak
+                                          ? Icons.mic_none
+                                          : Icons.hearing,
+                                      size: 14,
+                                      color: accent,
                                     ),
                                   ),
-                                if (isListenMode && animateOrbit)
-                                  Positioned(
-                                    left: 58,
-                                    right: 58,
-                                    bottom: 42,
-                                    child: AnimatedBuilder(
-                                      animation: _orbitController,
-                                      builder: (context, __) {
-                                        final p =
-                                            0.42 +
-                                            (0.58 *
-                                                math
-                                                    .sin(
-                                                      _orbitController.value *
-                                                          math.pi *
-                                                          2,
-                                                    )
-                                                    .abs());
-                                        return Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: List<Widget>.generate(5, (
-                                            i,
-                                          ) {
-                                            final h =
-                                                4 +
-                                                ((i.isEven ? p : 1 - p) * 10);
-                                            return Container(
-                                              width: 4,
-                                              height: h,
-                                              decoration: BoxDecoration(
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                                color: accent.withValues(
-                                                  alpha: 0.88,
-                                                ),
-                                              ),
-                                            );
-                                          }),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                if (showActiveDot)
-                                  Positioned(
-                                    top: 18,
-                                    right: 28,
-                                    child: Container(
-                                      width: 18,
-                                      height: 18,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: accent,
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: accent.withValues(
-                                              alpha: 0.5,
-                                            ),
-                                            blurRadius: 10,
-                                            spreadRadius: 1,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                if (isListenMode)
-                                  Positioned(
-                                    top: 18,
-                                    right: 28,
-                                    child: Container(
-                                      padding: const EdgeInsets.all(7),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: cs.surface.withValues(
-                                          alpha: 0.90,
-                                        ),
-                                        border: Border.all(
-                                          color: accent.withValues(alpha: 0.8),
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        discovery.listenRole ==
-                                                ListenMatchRole.speak
-                                            ? Icons.mic_none
-                                            : Icons.hearing,
-                                        size: 14,
-                                        color: accent,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -2409,6 +2240,7 @@ class _MatchInboxScreenState extends State<MatchInboxScreen>
                 final settings =
                     ssnap.data ?? UserSettingsService.instance.current;
                 final discovery = settings.matchDiscovery;
+                _syncOrbitAnimation(discovery);
                 final signedInUid =
                     FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
                 final simpleMode =
@@ -2647,6 +2479,7 @@ class _MatchInboxScreenState extends State<MatchInboxScreen>
                                     uid: signedInUid,
                                     onMode: _openModeChooser,
                                     circleKey: _kNearbyProxCircleAnchorKey,
+                                    orbit: _orbitController,
                                   )
                                 : const Center(
                                     child: Text('Sign in to use Icebreaker.'),

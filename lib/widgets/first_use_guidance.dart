@@ -25,7 +25,8 @@ const firstUseStops = <FirstUseStop>[
         'Start with your name and a clear, recent selfie. Looking For '
         '(also called Searching For) describes what you need; Can Provide '
         'describes what you offer. "Tennis doubles" or "resume review" works '
-        'better than "sports" or "business". Save your changes in Profile.',
+        'better than "sports" or "business". Save your profile changes before '
+        'choosing Next.',
   ),
   (
     tab: 'Nearby',
@@ -137,36 +138,102 @@ class FirstUseLearningLayout extends StatelessWidget {
     required this.onOpen,
     required this.keyboardVisible,
     required this.child,
+    this.guideAction,
+    this.tourTabLocked = false,
   });
   final FirstUseService? service;
   final String tab;
   final ValueChanged<String> onOpen;
   final bool keyboardVisible;
   final Widget child;
+  final Widget? guideAction;
+  final bool tourTabLocked;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Column(
       children: [
-        if (service case final progress?
-            when progress.ready &&
-                progress.enabled &&
-                !progress.hidden &&
-                !progress.touring &&
-                !keyboardVisible)
+        Expanded(child: child),
+        if (service case final progress? when progress.showsLearningPanel)
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: constraints.maxHeight * .30),
-            child: SingleChildScrollView(
+            child: progress.touring
+                ? FirstUseTourCard(
+                    key: ValueKey((progress.step, keyboardVisible)),
+                    service: progress,
+                    locked: tourTabLocked,
+                    initiallyExpanded: !keyboardVisible,
+                    action: guideAction,
+                  )
+                : FirstStepsCard(
+                    key: ValueKey((tab, keyboardVisible)),
+                    service: progress,
+                    onOpen: onOpen,
+                    tab: tab,
+                    action: guideAction,
+                  ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _GuidePanel extends StatefulWidget {
+  const _GuidePanel({
+    required this.title,
+    required this.children,
+    this.action,
+    this.initiallyExpanded = false,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final Widget? action;
+  final bool initiallyExpanded;
+
+  @override
+  State<_GuidePanel> createState() => _GuidePanelState();
+}
+
+class _GuidePanelState extends State<_GuidePanel> {
+  late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    child: SingleChildScrollView(
+      primary: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  expanded: _expanded,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    icon: Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                    ),
+                    label: Text(widget.title),
+                  ),
+                ),
+              ),
+              if (widget.action case final action?) action,
+            ],
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Column(
-                children: [
-                  FirstStepsCard(service: progress, onOpen: onOpen),
-                  FirstUseFeatureTip(service: progress, tab: tab),
-                ],
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: widget.children,
               ),
             ),
-          ),
-        Expanded(child: child),
-      ],
+        ],
+      ),
     ),
   );
 }
@@ -359,9 +426,13 @@ class FirstStepsCard extends StatelessWidget {
     super.key,
     required this.service,
     required this.onOpen,
+    required this.tab,
+    this.action,
   });
   final FirstUseService service;
   final ValueChanged<String> onOpen;
+  final String tab;
+  final Widget? action;
 
   static const tasks = <String, String>{
     'profile': 'Complete your profile',
@@ -374,40 +445,42 @@ class FirstStepsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = tasks.keys.where(service.completed.contains).length;
-    return Card(
-      child: ExpansionTile(
-        title: Text('Your first steps: $done of ${tasks.length}'),
-        subtitle: const Text('Learn at your pace. Invitations are optional.'),
-        children: [
-          for (final task in tasks.entries)
-            ListTile(
-              leading: Icon(
-                service.completed.contains(task.key)
-                    ? Icons.check_circle_outline
-                    : Icons.radio_button_unchecked,
-              ),
-              title: Text(task.value),
-              onTap: () => onOpen(task.key),
+    return _GuidePanel(
+      title: '$tab guide: $done/${tasks.length}',
+      action: action,
+      children: [
+        FirstUseFeatureTip(service: service, tab: tab),
+        const Text(
+          'Your first steps. Learn at your pace. Invitations are optional.',
+        ),
+        for (final task in tasks.entries)
+          ListTile(
+            leading: Icon(
+              service.completed.contains(task.key)
+                  ? Icons.check_circle_outline
+                  : Icons.radio_button_unchecked,
             ),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: () => saveFirstUse(
-                  context,
-                  () => service.startTour(restart: service.finished),
-                ),
-                child: Text(service.finished ? 'Replay tour' : 'Resume tour'),
-              ),
-              TextButton(
-                onPressed: () =>
-                    saveFirstUse(context, () => service.setHidden(true)),
-                child: const Text('Hide checklist'),
-              ),
-            ],
+            title: Text(task.value),
+            onTap: () => onOpen(task.key),
           ),
-        ],
-      ),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: () => saveFirstUse(
+                context,
+                () => service.startTour(restart: service.finished),
+              ),
+              child: Text(service.finished ? 'Replay tour' : 'Resume tour'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  saveFirstUse(context, () => service.setHidden(true)),
+              child: const Text('Hide checklist'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -417,9 +490,13 @@ class FirstUseTourCard extends StatefulWidget {
     super.key,
     required this.service,
     required this.locked,
+    this.initiallyExpanded = true,
+    this.action,
   });
   final FirstUseService service;
   final bool locked;
+  final bool initiallyExpanded;
+  final Widget? action;
 
   @override
   State<FirstUseTourCard> createState() => _FirstUseTourCardState();
@@ -460,83 +537,60 @@ class _FirstUseTourCardState extends State<FirstUseTourCard> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_busy) widget.service.pauseTour();
       },
-      child: Semantics(
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: 'Welcome tour',
-        child: Card(
-          margin: const EdgeInsets.all(16),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Welcome tour: ${step + 1} of ${firstUseStops.length}'),
-                  const SizedBox(height: 8),
-                  Text(
-                    stop.title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(stop.detail),
-                  if (widget.locked) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'This tab is currently restricted in Simple Mode. '
-                      'You can learn about it here without changing modes or '
-                      'unlocking anything.',
-                    ),
-                  ],
-                  if (step == 2)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute<bool>(
-                                builder: (_) =>
-                                    const ReferralDemoWalkthroughScreen(
-                                      allowExit: true,
-                                    ),
-                              ),
-                            ),
-                      child: const Text('Try the example walkthrough'),
-                    ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (step > 0)
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _action(
-                                  () => widget.service.moveTo(step - 1),
-                                ),
-                          child: const Text('Back'),
-                        ),
-                      TextButton(
-                        onPressed: _busy ? null : widget.service.pauseTour,
-                        child: const Text('Finish later'),
-                      ),
-                      FilledButton(
-                        onPressed: _busy ? null : () => _action(_next),
-                        child: Text(
-                          step == firstUseStops.length - 1
-                              ? 'Finish tour'
-                              : 'Next',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+      child: _GuidePanel(
+        title: 'Tour ${step + 1}/${firstUseStops.length}: ${stop.tab}',
+        initiallyExpanded: widget.initiallyExpanded,
+        action: widget.action,
+        children: [
+          Text(stop.title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          Text(stop.detail),
+          if (widget.locked) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'This tab is currently restricted in Simple Mode. '
+              'You can learn about it here without changing modes or '
+              'unlocking anything.',
             ),
+          ],
+          if (step == 2)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<bool>(
+                        builder: (_) => const ReferralDemoWalkthroughScreen(
+                          allowExit: true,
+                        ),
+                      ),
+                    ),
+              child: const Text('Try the example walkthrough'),
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (step > 0)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _action(() => widget.service.moveTo(step - 1)),
+                  child: const Text('Back'),
+                ),
+              TextButton(
+                onPressed: _busy ? null : widget.service.pauseTour,
+                child: const Text('Finish later'),
+              ),
+              FilledButton(
+                onPressed: _busy ? null : () => _action(_next),
+                child: Text(
+                  step == firstUseStops.length - 1 ? 'Finish tour' : 'Next',
+                ),
+              ),
+            ],
           ),
-        ),
+        ],
       ),
     );
   }

@@ -271,6 +271,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _selectTab(int index) {
+    final service = _firstUse;
+    if (index != _index && service != null && service.touring) {
+      service.pauseTour();
+    }
     if (_tabs[index].label == "Party" &&
         UserSettingsService.instance.current.partyUnlockHighlightPending) {
       UserSettingsService.instance.setPartyUnlockHighlightPending(false);
@@ -297,6 +301,7 @@ class _HomeShellState extends State<HomeShell> {
     final switchRequested = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         icon: const Icon(Icons.info_outline),
         title: Text("${guidance.step}: ${guidance.title}"),
         content: Text(guidance.message),
@@ -364,13 +369,28 @@ class _HomeShellState extends State<HomeShell> {
     final int visibleIndex = visibleTabs.indexOf(_tabs[_index]);
     final int currentPage = _pageForIndex(visibleIndex < 0 ? 0 : visibleIndex);
 
-    final scaffold = Scaffold(
+    final service = _firstUse;
+    final guideVisible = service?.showsLearningPanel == true;
+    final tourTabLocked = service != null &&
+        service.touring &&
+        !_isTabEnabled(
+          _tabs.firstWhere((tab) => tab.label == firstUseStops[service.step].tab),
+        );
+    return Scaffold(
       body: SafeArea(
         top: false,
         bottom: false,
         child: FirstUseLearningLayout(
-          service: _firstUse,
+          service: service,
           keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
+          tourTabLocked: tourTabLocked,
+          guideAction: IconButton(
+            tooltip:
+                _isSimpleMode ? "What do I do?" : "Send feedback / bug report",
+            icon: Icon(_isSimpleMode ? Icons.info_outline : Icons.flag_outlined),
+            onPressed: _isSimpleMode ? _showSimpleHelp : _openFeedback,
+            onLongPress: _isSimpleMode ? null : _armTesterMenuCombo,
+          ),
           tab: _tabs[_index].label,
           onOpen: _openFirstStep,
           child: KeyedSubtree(
@@ -380,32 +400,27 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      floatingActionButton: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (_isSimpleMode)
-              FloatingActionButton.extended(
-                heroTag: "fab_simple_help",
-                onPressed: _showSimpleHelp,
-                icon: const Icon(Icons.info_outline),
-                label: const Text("What do I do?"),
-              )
-            else
-              GestureDetector(
-                onLongPress: _onFeedbackLongPress,
-                child: FloatingActionButton.extended(
-                  heroTag: "fab_feedback",
-                  onPressed: _onFeedbackPressed,
-                  icon: const Icon(Icons.flag_outlined),
-                  label: const Text("Feedback"),
-                  tooltip: "Send feedback / bug report",
-                ),
-              ),
-          ],
-        ),
-      ),
+      floatingActionButton: guideVisible
+          ? null
+          : SafeArea(
+              child: _isSimpleMode
+                  ? FloatingActionButton.extended(
+                      heroTag: "fab_simple_help",
+                      onPressed: _showSimpleHelp,
+                      icon: const Icon(Icons.info_outline),
+                      label: const Text("What do I do?"),
+                    )
+                  : GestureDetector(
+                      onLongPress: _onFeedbackLongPress,
+                      child: FloatingActionButton.extended(
+                        heroTag: "fab_feedback",
+                        onPressed: _onFeedbackPressed,
+                        icon: const Icon(Icons.flag_outlined),
+                        label: const Text("Feedback"),
+                        tooltip: "Send feedback / bug report",
+                      ),
+                    ),
+            ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -502,34 +517,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
-    );
-
-    final service = _firstUse;
-    if (service == null || !service.ready || !service.touring) return scaffold;
-    final target = _tabs.firstWhere(
-      (tab) => tab.label == firstUseStops[service.step].tab,
-    );
-    return Stack(
-      children: [
-        ExcludeSemantics(child: AbsorbPointer(child: scaffold)),
-        const Positioned.fill(
-          child: ModalBarrier(dismissible: false, color: Color(0x55000000)),
-        ),
-        Center(
-          child: SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 520,
-                maxHeight: MediaQuery.sizeOf(context).height * .70,
-              ),
-              child: FirstUseTourCard(
-                service: service,
-                locked: !_isTabEnabled(target),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

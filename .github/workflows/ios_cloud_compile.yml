@@ -63,8 +63,14 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter test --no-pub
 
-      - name: Use CocoaPods (disable SwiftPM integration)
-        run: flutter config --no-enable-swift-package-manager
+      - name: Select Xcode 26 for the Firebase Swift packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -n 1)"
+          [[ -n "$xcode" ]] || { echo "Xcode 26 is required for Swift 6.2." >&2; exit 1; }
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
 
       - name: Compile iOS (no codesign)
         working-directory: ${{ env.PROJECT_DIR }}
