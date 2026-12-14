@@ -39,7 +39,9 @@ No recruitment quota, invitation, match, or reward is required to complete the
 learning checklist. A locally growing community can provide more opportunities,
 but no connection or reward is promised.
 
-First-visit tips expand on tap and can be dismissed. Hide the checklist at any time. Replay via
+Tap the **Profile guide** (or the current tab's guide) above the bottom navigation
+to see your first-visit tip and checklist. Tips can be dismissed, and the
+checklist can be hidden. Replay via
 **Settings > Replay welcome tour**, **Settings > User's Guide**, or the
 **What do I do? > Welcome tour and first steps** action in Simple Mode. Replay
 restores the checklist and tips without clearing completed tasks. Restarting the
@@ -75,9 +77,14 @@ guide progress. No profile text, location, or invitation tokens are stored in
 guide progress.
 
 Welcome, tour, checklist, QR instructions, and profile introduction scroll on
-small screens and at large text sizes. Learning cards have a bounded share of
-the home screen and are hidden while the keyboard is open. The live tour blocks
-underlying interactions; example walkthroughs do not contact real users.
+small screens and at large text sizes. The tour and checklist share one
+expandable panel below the current tab. Even expanded, it uses at most 30% of
+the available body height. It scrolls independently, so you can read a step
+and edit the profile without covering fields or buttons. Opening the keyboard
+collapses the panel; tap its heading to read it again while typing. Help or
+feedback is in that same panel rather than floating over the form.
+Choosing a different tab manually pauses the tour at its current step.
+Dialogs and other pushed screens keep their ordinary priority.
 
 ## Candidate validation: 0.22.0+32
 
