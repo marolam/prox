@@ -45,6 +45,7 @@ import "package:prox/services/secure_credential_store.dart";
 import "package:prox/services/user_settings_service.dart";
 
 import "package:prox/widgets/build_info_badge.dart";
+import "package:prox/widgets/settings_update_button.dart";
 import "package:prox/widgets/mode_switch_card.dart";
 import "package:prox/widgets/prox_trust_bar.dart";
 import "package:prox/widgets/first_use_guidance.dart";
@@ -285,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (BuildContext ctx) {
         return SafeArea(
           top: false,
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -326,6 +327,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                SettingsUpdateButton(service: LoginUpdateCheckService.instance),
+                const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -354,73 +357,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final result = await LoginUpdateCheckService.instance
-                          .check(forceRefresh: true);
-                      if (!ctx.mounted) return;
-
-                      if (result.checkFailed && !result.updateAvailable) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              "Couldn't check for updates. Check your connection and try again.",
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-
-                      final upToDate =
-                          LoginUpdateCheckService.instance.compareVersions(
-                            result.latestVersion,
-                            result.currentVersion,
-                          ) <=
-                          0;
-                      if (upToDate) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          SnackBar(
-                            duration: const Duration(seconds: 4),
-                            content: Text(
-                              "You are already on the latest version "
-                              "(installed: v${result.currentVersion}, "
-                              "release: v${result.latestVersion}). "
-                              "If you expected an update, check the release artifact.",
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(
-                          duration: const Duration(seconds: 3),
-                          content: Text(
-                            "Installed: v${result.currentVersion} • "
-                            "Latest: v${result.latestVersion}",
-                          ),
-                        ),
-                      );
-
-                      await LoginUpdateCheckService.instance.openLatestUpdate(
-                        ctx,
-                        preferredUrl: result.downloadUrl,
-                        targetVersion: result.latestVersion,
-                      );
-
-                      if (!ctx.mounted) return;
-                      // Keep existing version feedback after opening the updater URL.
-                      await LoginUpdateCheckService.instance.checkAndNotify(
-                        ctx,
-                        forceRefresh: true,
-                      );
-                    },
-                    icon: const Icon(Icons.system_update_alt_outlined),
-                    label: const Text("Update to latest"),
-                  ),
-                ),
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,

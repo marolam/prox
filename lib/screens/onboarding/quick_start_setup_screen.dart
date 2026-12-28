@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:firebase_auth/firebase_auth.dart";
 import "package:flutter/material.dart";
 import "package:image_picker/image_picker.dart";
@@ -5,12 +7,20 @@ import "package:image_picker/image_picker.dart";
 import "package:prox/services/image_picker_guard.dart";
 import "package:prox/services/ui_telemetry_service.dart";
 import "package:prox/services/user_profile_service.dart";
-import "package:prox/shell/home_root_shell.dart";
 import "package:prox/services/first_use_service.dart";
 import "package:prox/widgets/first_use_guidance.dart";
 
 class QuickStartSetupScreen extends StatefulWidget {
-  const QuickStartSetupScreen({super.key});
+  const QuickStartSetupScreen({
+    super.key,
+    this.picker,
+    this.profiles,
+    this.currentUid,
+  });
+
+  final ImagePicker? picker;
+  final UserProfileService? profiles;
+  final String? Function()? currentUid;
 
   @override
   State<QuickStartSetupScreen> createState() => _QuickStartSetupScreenState();
@@ -22,8 +32,13 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
   final TextEditingController _providing = TextEditingController();
 
   XFile? _photo;
+  ({String uid, String url})? _uploaded;
   int _step = 0;
-  bool _saving = false;
+  String? _saveStatus;
+  bool get _saving => _saveStatus != null;
+  String? get _uid => widget.currentUid == null
+      ? FirebaseAuth.instance.currentUser?.uid
+      : widget.currentUid!();
 
   @override
   void dispose() {
@@ -33,49 +48,57 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
     super.dispose();
   }
 
+  void _message(String text) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _pickSelfie() async {
-    if (!ImagePickerGuard.tryAcquire()) return;
+    if (!ImagePickerGuard.tryAcquire()) {
+      _message("The image picker is already open.");
+      return;
+    }
     try {
-      final picker = ImagePicker();
+      final picker = widget.picker ?? ImagePicker();
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
         maxWidth: 1400,
         imageQuality: 88,
       );
       if (picked == null || !mounted) return;
-      setState(() => _photo = picked);
+      setState(() {
+        _photo = picked;
+        _uploaded = null;
+      });
+    } catch (error) {
+      if (mounted) _message("Could not select the selfie: $error");
     } finally {
       ImagePickerGuard.release();
     }
   }
 
   bool _validateCurrentStep() {
-    if (_step == 0) {
-      return _name.text.trim().isNotEmpty;
-    }
-    if (_step == 1) {
-      return _photo != null;
-    }
-    if (_step == 2) {
-      return _searching.text.trim().isNotEmpty;
-    }
-    if (_step == 3) {
-      return _providing.text.trim().isNotEmpty;
-    }
-    return true;
+    final message = switch (_step) {
+      0 when _name.text.trim().isEmpty => "Enter your name to continue.",
+      1 when _photo == null => "Choose a selfie to continue.",
+      2 when _searching.text.trim().isEmpty =>
+        "Enter what you are looking for.",
+      3 when _providing.text.trim().isEmpty =>
+        "Enter what you can provide before finishing.",
+      _ => null,
+    };
+    if (message == null) return true;
+    _message(message);
+    UiTelemetryService.instance.log(
+      "quick_setup_step_blocked",
+      meta: {"step": "$_step"},
+    );
+    return false;
   }
 
   void _next() {
-    if (!_validateCurrentStep()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please complete this step before continuing.")),
-      );
-      UiTelemetryService.instance.log(
-        "quick_setup_step_blocked",
-        meta: {"step": _step.toString()},
-      );
-      return;
-    }
+    if (!_validateCurrentStep()) return;
     if (_step < 3) {
       UiTelemetryService.instance.log(
         "quick_setup_step_completed",
@@ -95,10 +118,13 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
     if (_saving) return;
     if (!_validateCurrentStep()) return;
 
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? "";
-    if (uid.trim().isEmpty) return;
+    final uid = _uid;
+    if (uid == null || uid.isEmpty) {
+      _message("Sign in again before saving your profile.");
+      return;
+    }
 
-    setState(() => _saving = true);
+    setState(() => _saveStatus = "Saving profile...");
     UiTelemetryService.instance.log("quick_setup_submit_start");
     try {
       final photoFile = _photo;
@@ -106,15 +132,31 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
         throw StateError("Please select a selfie photo.");
       }
 
-      final photoUrl = await UserProfileService.instance.uploadProfilePhoto(
-        uid: uid,
-        file: photoFile,
-      );
+      final profiles = widget.profiles ?? UserProfileService.instance;
+      var photoUrl = _uploaded?.uid == uid ? _uploaded?.url : null;
+      if (photoUrl == null) {
+        setState(() => _saveStatus = "Uploading selfie...");
+        photoUrl = await profiles
+            .uploadProfilePhoto(uid: uid, file: photoFile)
+            .timeout(
+              const Duration(seconds: 30),
+              onTimeout: () => throw TimeoutException(
+                "Selfie upload timed out. Check your connection and try again.",
+              ),
+            );
+        if (!mounted) return;
+        if (photoUrl.trim().isEmpty)
+          throw StateError("Selfie upload returned no photo.");
+        _uploaded = (uid: uid, url: photoUrl);
+        setState(() => _saveStatus = "Saving profile...");
+      }
+      if (_uid != uid)
+        throw StateError("Your account changed. Reopen profile setup.");
 
       final searchingText = _searching.text.trim();
       final providingText = _providing.text.trim();
 
-      await UserProfileService.instance.upsertProfile(
+      await profiles.upsertProfile(
         uid: uid,
         displayName: _name.text.trim(),
         photoUrl: photoUrl,
@@ -124,26 +166,34 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
         canProvide: <String>[providingText],
       );
 
-      if (!mounted) return;
-      await saveFirstUse(context, () => FirstUseService.forUser(uid)
-          .markComplete(['profile', 'keywords']));
-      if (!mounted) return;
-      UiTelemetryService.instance.log("quick_setup_submit_success");
-      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const HomeRootShell()),
-        (route) => false,
+      if (!mounted || _uid != uid) return;
+      await saveFirstUse(
+        context,
+        () =>
+            FirstUseService.forUser(uid)
+                .markComplete(['profile', 'keywords'])
+                .timeout(const Duration(seconds: 5)),
       );
+      if (!mounted || _uid != uid) return;
+      UiTelemetryService.instance.log("quick_setup_submit_success");
+      Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamedAndRemoveUntil("/auth", (route) => false);
     } catch (e) {
       UiTelemetryService.instance.log(
         "quick_setup_submit_failed",
         meta: {"error": e.toString()},
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Quick setup failed: $e")),
-      );
+      final reason = e is StateError
+          ? e.message
+          : e is TimeoutException
+          ? e.message
+          : e.toString();
+      _message("Quick setup failed: $reason");
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _saveStatus = null);
     }
   }
 
@@ -159,13 +209,14 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
         onStepCancel: _back,
         controlsBuilder: (context, details) {
           final bool last = _step == 3;
-          return Row(
+          return Wrap(
+            spacing: 10,
+            runSpacing: 8,
             children: [
               FilledButton(
                 onPressed: _saving ? null : details.onStepContinue,
-                child: Text(_saving ? "Saving..." : (last ? "Finish" : "Continue")),
+                child: Text(_saveStatus ?? (last ? "Finish" : "Continue")),
               ),
-              const SizedBox(width: 10),
               if (_step > 0)
                 OutlinedButton(
                   onPressed: _saving ? null : details.onStepCancel,
@@ -180,6 +231,7 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
             isActive: _step >= 0,
             content: TextField(
               controller: _name,
+              enabled: !_saving,
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: "Your name",
@@ -202,7 +254,9 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
                 OutlinedButton.icon(
                   onPressed: _saving ? null : _pickSelfie,
                   icon: const Icon(Icons.add_a_photo_outlined),
-                  label: Text(_photo == null ? "Choose selfie" : "Change selfie"),
+                  label: Text(
+                    _photo == null ? "Choose selfie" : "Change selfie",
+                  ),
                 ),
               ],
             ),
@@ -212,6 +266,7 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
             isActive: _step >= 2,
             content: TextField(
               controller: _searching,
+              enabled: !_saving,
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: "What do you want right now?",
@@ -224,6 +279,7 @@ class _QuickStartSetupScreenState extends State<QuickStartSetupScreen> {
             isActive: _step >= 3,
             content: TextField(
               controller: _providing,
+              enabled: !_saving,
               textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: "What can you provide right now?",

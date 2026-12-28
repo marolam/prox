@@ -8,6 +8,7 @@ import 'package:prox/services/geoquery_service.dart';
 import 'package:prox/services/user_profile_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:prox/widgets/icebreaker_panel.dart';
+import 'package:prox/widgets/prox_circle_face.dart';
 
 void main() {
   test(
@@ -101,7 +102,7 @@ void main() {
   );
 
   testWidgets(
-    'empty state offers Party, not fake matches; circle anchor remains',
+    'the greeting beacon orbits the shared circle even with no nearby signal',
     (tester) async {
       final now = DateTime(2026, 10, 11);
       final service = IcebreakerService(
@@ -120,12 +121,17 @@ void main() {
       );
       await service.start('alice');
       const key = ValueKey('nearby_prox_circle_anchor');
+      final orbit = AnimationController(
+        vsync: tester,
+        duration: const Duration(milliseconds: 1800),
+      )..repeat();
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: IcebreakerView(
               service: service,
               circleKey: key,
+              orbit: orbit,
               locationEnabled: true,
               onMode: () {},
               onConfirm: () {},
@@ -135,6 +141,24 @@ void main() {
         ),
       );
       expect(find.byKey(key), findsOneWidget);
+      final face = find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(ProxCircleFace),
+      );
+      final hand = find.descendant(
+        of: face,
+        matching: find.byIcon(Icons.waving_hand_outlined),
+      );
+      final center = tester.getCenter(face);
+      final start = tester.getCenter(hand);
+      expect(start.dx, closeTo(center.dx, 1));
+      expect(start.dy, lessThan(center.dy));
+      await tester.pump(const Duration(milliseconds: 450));
+      final next = tester.getCenter(hand);
+      expect(next.dx, greaterThan(center.dx));
+      expect(next.dy, closeTo(center.dy, 1));
+      expect((next - center).distance, closeTo((start - center).distance, 1));
+      expect(find.text('Show my signal'), findsNothing);
       expect(find.textContaining('No Icebreakers nearby'), findsOneWidget);
       expect(find.text('Explore Party'), findsOneWidget);
       expect(find.text('We found each other'), findsOneWidget);
@@ -143,6 +167,8 @@ void main() {
         find.text('Agree to reveal our connecting keywords'),
         findsNothing,
       );
+      await tester.pumpWidget(const SizedBox());
+      orbit.dispose();
       service.dispose();
     },
   );
@@ -180,6 +206,7 @@ void main() {
             body: IcebreakerView(
               service: service,
               circleKey: const ValueKey('nearby_prox_circle_anchor'),
+              orbit: const AlwaysStoppedAnimation(0),
               locationEnabled: true,
               onMode: () {},
               onConfirm: () {},
@@ -188,6 +215,8 @@ void main() {
           ),
         ),
       );
+      expect(find.byIcon(Icons.waving_hand_outlined), findsOneWidget);
+      expect(find.text('ABCD'), findsOneWidget);
       await tester.tap(find.text('blue bolt ABCD'));
       await tester.pumpAndSettle();
       expect(

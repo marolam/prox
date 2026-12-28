@@ -11,8 +11,10 @@ not Normal Passive matching. Both participants keep Nearby open. No automatic
 match cards, chat requests, penalties, notifications, or background matching
 are created by Icebreaker. Existing Simple Mode restrictions stay unchanged.
 
-A soft ambient screen/circle glow means another participating account appears
-nearby. Ambient blue/yellow/amber and increasing brightness indicate approximate
+The violet Prox Circle and its orbiting waving hand mean **open to a hello**.
+They identify the selected mode even when nobody is nearby. A separate outer
+halo and screen glow mean another participating account appears nearby.
+Ambient blue/yellow/amber and increasing brightness indicate approximate
 proximity. Compatible search/provide keywords in either direction produce a
 shared color, symbol, and four-character mark. This reuses Prox's normalized
 complementary keyword policy, not full-profile similarity or hidden inventory.

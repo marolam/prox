@@ -57,6 +57,11 @@ class ReferralTrustGate extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
+                  if (snapshot.hasData && !snapshot.hasError && !restricted)
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pushNamed('/profile_setup'),
+                      child: const Text('Set up my profile'),
+                    ),
                   OutlinedButton(
                     onPressed: () =>
                         Navigator.of(context).pushNamed('/referrals'),

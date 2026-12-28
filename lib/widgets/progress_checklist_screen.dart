@@ -10,12 +10,14 @@ class ProgressChecklistScreen extends StatefulWidget {
     required this.storageKey,
     required this.introduction,
     required this.steps,
+    this.bottomNavigationBar,
   });
 
   final String title;
   final String storageKey;
   final String introduction;
   final List<({String title, String detail})> steps;
+  final Widget? bottomNavigationBar;
 
   @override
   State<ProgressChecklistScreen> createState() =>
@@ -86,6 +88,7 @@ class _ProgressChecklistScreenState extends State<ProgressChecklistScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
+      bottomNavigationBar: widget.bottomNavigationBar,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(

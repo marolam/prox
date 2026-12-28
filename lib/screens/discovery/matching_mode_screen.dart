@@ -8,6 +8,7 @@ import "package:prox/services/matching/matching_mode_service.dart";
 import "package:prox/services/user_profile_service.dart";
 import "package:prox/services/user_settings_service.dart";
 import "package:prox/widgets/prox_background.dart";
+import "package:prox/widgets/prox_circle_face.dart";
 import "package:prox/widgets/prox_glass.dart";
 
 class MatchingModeScreen extends StatefulWidget {
@@ -535,8 +536,8 @@ class _MatchingModeScreenState extends State<MatchingModeScreen> {
                               ProxGlassCard(
                                 onTap: () =>
                                     _setKind(MatchingModeKind.icebreaker),
-                                highlight: orange,
-                                glow: orange,
+                                highlight: ProxCircleFace.icebreakerAccent,
+                                glow: ProxCircleFace.icebreakerAccent,
                                 padding: const EdgeInsets.all(14),
                                 child: _ModeCardInner(
                                   icon: Icons.waving_hand_outlined,
@@ -545,7 +546,7 @@ class _MatchingModeScreenState extends State<MatchingModeScreen> {
                                       "Spontaneous hellos, no match cards",
                                   selected:
                                       _kind == MatchingModeKind.icebreaker,
-                                  accent: orange,
+                                  accent: ProxCircleFace.icebreakerAccent,
                                 ),
                               ),
                               ProxGlassCard(

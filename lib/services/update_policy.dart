@@ -84,6 +84,7 @@ class LoginUpdateCheckResult {
     required this.minimumRequired,
     required this.minimumRequiredNotes,
     required this.pollMinutes,
+    this.checksEnabled = true,
     this.checkFailed = false,
   });
 
@@ -98,6 +99,7 @@ class LoginUpdateCheckResult {
   final String minimumRequiredVersion;
   final String minimumRequiredNotes;
   final int pollMinutes;
+  final bool checksEnabled;
   final bool checkFailed;
 }
 
@@ -224,6 +226,7 @@ class UpdatePolicy {
           ? buildMinimumNotes
           : readString('update_minimum_required_notes'),
       pollMinutes: poll.clamp(5, 240),
+      checksEnabled: enabled,
       checkFailed:
           checkFailed ||
           current == null ||

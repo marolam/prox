@@ -155,9 +155,6 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub
 
-      - name: Use CocoaPods (disable SwiftPM integration)
-        run: flutter config --no-enable-swift-package-manager
-
       - name: Install signing certificate and provisioning profile
         shell: bash
         run: |

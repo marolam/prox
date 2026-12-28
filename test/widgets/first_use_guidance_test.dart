@@ -150,20 +150,32 @@ void main() {
   );
 
   testWidgets(
-    'all tour steps fit small screens with large text and keyboard insets',
+    'every tour step scrolls independently of its interactive tab above the keyboard',
     (tester) async {
       smallScreen(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 180);
       final service = FirstUseService('small-tour');
       await service.startTour();
+      var tabTaps = 0;
       await tester.pumpWidget(
         app(
           Scaffold(
             body: SafeArea(
               child: ListenableBuilder(
                 listenable: service,
-                builder: (_, _) =>
-                    FirstUseTourCard(service: service, locked: true),
+                builder: (_, _) => FirstUseLearningLayout(
+                  service: service,
+                  tab: firstUseStops[service.step].tab,
+                  keyboardVisible: true,
+                  tourTabLocked: service.step >= 4,
+                  onOpen: (_) {},
+                  child: Center(
+                    child: TextButton(
+                      onPressed: () => tabTaps++,
+                      child: const Text('Tab action'),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -171,16 +183,26 @@ void main() {
         ),
       );
       for (var index = 0; index < firstUseStops.length; index++) {
-        await service.moveTo(index);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Finish later'));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+        final stop = firstUseStops[index];
+        expect(service.step, index);
+        final heading =
+            'Tour ${index + 1}/${firstUseStops.length}: ${stop.tab}';
+        expect(find.text(heading).hitTestable(), findsOneWidget);
+        await tapVisible(tester, heading);
+        expect(find.text(stop.detail), findsOneWidget);
         expect(
-          tester.getBottomLeft(find.text('Finish later')).dy,
-          lessThanOrEqualTo(568 - 180),
+          tester.getRect(find.text('Tab action')).bottom,
+          lessThanOrEqualTo(tester.getRect(find.byType(FirstUseTourCard)).top),
         );
+        await tester.tap(find.text('Tab action'));
+        expect(tabTaps, index + 1);
+        await tapVisible(
+          tester,
+          index == firstUseStops.length - 1 ? 'Finish tour' : 'Next',
+        );
+        expect(tester.takeException(), isNull);
       }
+      expect(service.finished, isTrue);
     },
   );
 
@@ -193,13 +215,15 @@ void main() {
       await tester.pumpWidget(
         app(
           Scaffold(
-            body: SingleChildScrollView(
-              child: FirstStepsCard(service: service, onOpen: opened.add),
+            body: FirstStepsCard(
+              service: service,
+              tab: 'Profile',
+              onOpen: opened.add,
             ),
           ),
         ),
       );
-      await tapVisible(tester, 'Your first steps: 0 of 5');
+      await tapVisible(tester, 'Profile guide: 0/5');
       await tapVisible(tester, 'Learn to share your in-person QR');
       expect(opened, ['invitation']);
       expect(service.completed, isEmpty);
@@ -337,7 +361,7 @@ void main() {
   });
 
   testWidgets(
-    'learning panel preserves at least 70 percent of routed content and hides for keyboard',
+    'guide and profile controls stay reachable without overlap, including while typing',
     (tester) async {
       smallScreen(tester);
       final service = FirstUseService('bounded-panel');
@@ -345,6 +369,8 @@ void main() {
       service.pauseTour();
       final contentKey = GlobalKey();
       final layoutKey = GlobalKey();
+      var saves = 0;
+      var helps = 0;
       await tester.pumpWidget(
         app(
           Builder(
@@ -356,9 +382,28 @@ void main() {
                     service: service,
                     keyboardVisible:
                         MediaQuery.viewInsetsOf(context).bottom > 0,
-                    tab: 'Nearby',
+                    tab: 'Profile',
                     onOpen: (_) {},
-                    child: SizedBox.expand(key: contentKey),
+                    guideAction: IconButton(
+                      tooltip: 'What do I do?',
+                      onPressed: () => helps++,
+                      icon: const Icon(Icons.info_outline),
+                    ),
+                    child: Scaffold(
+                      key: contentKey,
+                      appBar: AppBar(title: const Text('Profile')),
+                      body: ListView(
+                        children: [
+                          const TextField(
+                            decoration: InputDecoration(labelText: 'Name'),
+                          ),
+                          FilledButton(
+                            onPressed: () => saves++,
+                            child: const Text('Save profile'),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -372,24 +417,50 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final available = tester.getSize(find.byKey(layoutKey)).height;
-      expect(
-        tester.getSize(find.byKey(contentKey)).height,
-        greaterThanOrEqualTo(available * .70 - .01),
-      );
-      expect(
-        tester.getBottomLeft(find.byKey(contentKey)).dy,
-        lessThanOrEqualTo(568 - 24 - 76),
-      );
-      expect(tester.takeException(), isNull);
+      void checkGeometry() {
+        final screen = tester.getRect(find.byKey(contentKey));
+        final available = tester.getRect(find.byKey(layoutKey));
+        final guide = tester.getRect(find.byType(FirstStepsCard));
+        expect(
+          screen.height,
+          greaterThanOrEqualTo(available.height * .70 - .01),
+        );
+        expect(guide.top, greaterThanOrEqualTo(screen.bottom));
+        expect(guide.bottom, lessThanOrEqualTo(available.bottom));
+        expect(tester.takeException(), isNull);
+      }
+
+      expect(find.text('First visit: Profile'), findsNothing);
+      expect(find.text('Profile guide: 0/5').hitTestable(), findsOneWidget);
+      await tapVisible(tester, 'Profile guide: 0/5');
+      await tapVisible(tester, 'First visit: Profile');
+      await tester.ensureVisible(find.text(firstUseStops.first.detail));
+      await tester.pumpAndSettle();
+      checkGeometry();
+      await tester.enterText(find.byType(TextField), 'Draft name');
       tester.view.viewInsets = const FakeViewPadding(bottom: 180);
       await tester.pumpAndSettle();
-      expect(find.text('First visit: Nearby'), findsNothing);
+      checkGeometry();
+      expect(find.text('Profile guide: 0/5').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('What do I do?'));
+      expect(helps, 1);
+      await tapVisible(tester, 'Profile guide: 0/5');
+      await tapVisible(tester, 'First visit: Profile');
+      expect(find.text(firstUseStops.first.detail), findsOneWidget);
       expect(
-        tester.getSize(find.byKey(contentKey)).height,
-        tester.getSize(find.byKey(layoutKey)).height,
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
       );
-      expect(tester.takeException(), isNull);
+      checkGeometry();
+      await tapVisible(tester, 'Save profile');
+      expect(saves, 1);
+      expect(find.text('Draft name'), findsOneWidget);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      checkGeometry();
     },
   );
 }

@@ -15,6 +15,11 @@ closed with an explicit retry action rather than exposing the app without a
 completed check. A failed refresh retains a known required update and displays
 the verification error.
 
+In Settings > Build & changelog, **Update to latest** shows its progress and
+result inside the sheet. It compares the installed package with the release
+offered to that device, does not offer a downgrade to a newer tester build,
+and opens the install link only when the update policy offers an update.
+
 Checks and gating are automatic, but this is not a silent native installer:
 Android sideload installation requires OS/user approval, and iOS installation
 and automatic store updates are controlled by App Store/TestFlight availability

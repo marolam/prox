@@ -38,6 +38,20 @@ iOS target selection order
 3. PROX_IOS_UPDATE_FALLBACK_URL
 4. PROX_IOS_FALLBACK_URL
 
+Hotfix preflight
+- Check the public app baseline with `gh release view --repo marolam/prox --json tagName`.
+  The private `marolam/prox-us` rollback release is not the app update baseline.
+  If the current checkout contains unrelated work, create a separate worktree
+  from the verified app tag. Compare installed tester builds before installing;
+  do not overwrite newer previews or clear tester data to force a downgrade.
+- Run the safe update gate in the candidate checkout. If the protected APK is
+  stored in a different checkout, run the canonical APK verifier there too.
+- In a fresh checkout use the project's pinned Flutter SDK and locked dependencies.
+  Run `flutter analyze` and `flutter test`. The backend emulator suite loads
+  both Functions packages: run `npm ci` in `functions` and `functions_notifications`,
+  then `npm run test:emulators` in `functions` using the local demo project.
+  Check these results before device testing or approving publication.
+
 Per-release update steps
 1. Publish Android build asset to GitHub release.
 2. Update environment to latest targets:

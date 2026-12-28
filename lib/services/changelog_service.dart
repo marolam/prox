@@ -12,6 +12,15 @@ class ChangelogService {
 
   List<ChangelogEntry> entries() => const <ChangelogEntry>[
     ChangelogEntry(
+      title: "0.22.2 — Icebreaker and profile setup",
+      bullets: <String>[
+        "Icebreaker uses the Prox Circle with a violet waving-hand beacon. A separate halo signals nearby participation.",
+        "Profile setup now offers a way to continue after rehearsal and retry a failed save.",
+        "The welcome tour and first steps sit below the current screen, so you can read guidance while editing your profile.",
+        "Update to latest shows progress and the installed and available versions in this sheet.",
+      ],
+    ),
+    ChangelogEntry(
       title: "0.20.0 — Founding testers and fast support",
       bullets: <String>[
         "Admin-approved tester missions with verified 48-hour progress.",

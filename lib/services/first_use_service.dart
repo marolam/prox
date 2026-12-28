@@ -23,6 +23,7 @@ class FirstUseService extends ChangeNotifier {
   bool get enabled => _data['enabled'] == true;
   bool get welcomeSeen => _data['welcomeSeen'] == true;
   bool get hidden => _data['hidden'] == true;
+  bool get showsLearningPanel => ready && enabled && (touring || !hidden);
   bool get finished => _data['finished'] == true;
   int get step => (_data['step'] as int?) ?? 0;
   Set<String> get completed =>

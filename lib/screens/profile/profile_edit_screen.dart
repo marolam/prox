@@ -10,7 +10,6 @@ import "package:image_picker/image_picker.dart";
 
 import "package:prox/bootstrap/nearby_bootstrap.dart";
 import "package:prox/screens/monetization/business_paywall_screen.dart";
-import "package:prox/services/help/context_help_service.dart";
 import "package:prox/services/image_picker_guard.dart";
 import "package:prox/services/ime_visibility_service.dart";
 import "package:prox/services/keyword_quality_service.dart";
@@ -21,7 +20,6 @@ import "package:prox/services/presence_writer.dart";
 import "package:prox/services/referral_attribution_service.dart";
 import "package:prox/services/simple_mode/simple_mode_policy.dart";
 import "package:prox/services/user_profile_service.dart";
-import "package:prox/shell/home_root_shell.dart";
 
 class ProfileEditScreen extends StatefulWidget {
   const ProfileEditScreen({
@@ -148,15 +146,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       return await future.timeout(const Duration(seconds: 8));
     } catch (_) {
       return fallback;
-    }
-  }
-
-  Future<T> _withTimeoutOrThrow<T>(Future<T> future, String operation) async {
-    try {
-      return await future.timeout(const Duration(seconds: 12));
-    } on TimeoutException {
-      throw StateError(
-          "$operation timed out. Please check your network and try again.");
     }
   }
 
@@ -301,11 +290,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } else {
       buckets[_bucketSearchingFor] = _normalizeKeywords(profile.searchingFor)
           .map(
-              (v) => _KeywordBucketItem(value: v, status: _KeywordStatus.clear))
+              (v) => _KeywordBucketItem(value: v, status: _KeywordStatus.working))
           .toList(growable: false);
       buckets[_bucketCanProvide] = _normalizeKeywords(profile.canProvide)
           .map(
-              (v) => _KeywordBucketItem(value: v, status: _KeywordStatus.clear))
+              (v) => _KeywordBucketItem(value: v, status: _KeywordStatus.working))
           .toList(growable: false);
       buckets[_bucketPrivateCanProvide] = <_KeywordBucketItem>[];
     }
@@ -556,8 +545,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
     setState(() {
       _formDirty = true;
-      items.add(
-          _KeywordBucketItem(value: canonical, status: _KeywordStatus.clear));
+      items.add(_KeywordBucketItem(
+        value: canonical,
+        status: items.isEmpty && _bucketAffectsMatching(bucketKey)
+            ? _KeywordStatus.working
+            : _KeywordStatus.clear,
+      ));
       _keywordBuckets[bucketKey] = _dedupeKeywordItems(items);
       _syncPrimaryKeywordsFromBuckets();
     });
@@ -751,7 +744,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             ],
           ),
           Text(
-            "Tap to activate keyword for matching.",
+            "The first keyword in each section starts active for matching when you save. "
+            "Tap a keyword to turn it on or off.",
             style:
                 theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
@@ -774,7 +768,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                             const <_KeywordBucketItem>[])
                         .lastIndexWhere((i) => i.value == item.value),
                     item: item,
-                    enabled: true,
+                    enabled: !_saving,
                   ),
               ],
             ),
@@ -1232,17 +1226,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     throw StateError("Photo upload failed. ${lastError ?? ""}".trim());
   }
 
-  Future<void> _finishToHomeShellRoot() async {
-    if (!mounted) return;
-
-    ContextHelpService.instance.setContext("home:hq");
-
-    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const HomeRootShell()),
-      (route) => false,
-    );
-  }
-
   Future<void> _showBusinessRequirements() async {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
@@ -1425,41 +1408,33 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     }
 
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    if (uid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Sign in again before saving your profile.")),
+      );
+      return;
+    }
 
     setState(() => _saving = true);
 
     try {
-      if (_localPhotoX != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Uploading photo...")),
-        );
-      }
-
-      final String? finalPhotoUrl = await _uploadPhotoIfNeeded(uid);
-      if (finalPhotoUrl == null || finalPhotoUrl.trim().isEmpty) {
-        throw StateError("Photo upload did not return a valid URL.");
-      }
-
-      _finalizeUnlockedBucketsBeforeSave();
-
       final quality = _workspaceQualitySnapshot();
       final okToContinue = await _confirmKeywordWarningsBeforeSave(
         invalid: quality.invalid,
         duplicates: quality.duplicates,
         samples: quality.samples,
       );
-      if (!okToContinue) {
-        if (mounted) setState(() => _saving = false);
-        return;
-      }
+      if (!okToContinue || !mounted) return;
 
+      _finalizeUnlockedBucketsBeforeSave();
       _sanitizeKeywordWorkspaceForSave();
       _syncPrimaryKeywordsFromBuckets();
 
       if (_searchingKeywords.isEmpty || _canProvideKeywords.isEmpty) {
-        throw StateError(
-            "Add at least 1 keyword in both Searching For and Can Provide.");
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(
+          "Add or activate at least one keyword in both Looking For and Can Provide before saving.",
+        )));
+        return;
       }
 
       final List<String> searchingFor = _normalizeKeywords(_searchingKeywords);
@@ -1471,8 +1446,21 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       final bool finalBusinessEnabled =
           allowBusinessToggle ? _businessEnabled : false;
 
-      await _withTimeoutOrThrow<void>(
-        UserProfileService.instance.upsertProfile(
+      if (_localPhotoX != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Uploading photo...")),
+        );
+      }
+      final finalPhotoUrl = await _uploadPhotoIfNeeded(uid);
+      if (!mounted) return;
+      if (FirebaseAuth.instance.currentUser?.uid != uid) {
+        throw StateError("Your account changed. Reopen profile setup.");
+      }
+      if (finalPhotoUrl == null || finalPhotoUrl.trim().isEmpty) {
+        throw StateError("Photo upload did not return a valid URL.");
+      }
+
+      await UserProfileService.instance.upsertProfile(
           uid: uid,
           displayName: _nameController.text.trim().isEmpty
               ? null
@@ -1496,9 +1484,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           availabilityMinutes:
               finalBusinessEnabled ? _availabilityMinutes : null,
           ageYears: ageYears,
-        ),
-        "Profile save",
       );
+      if (!mounted || FirebaseAuth.instance.currentUser?.uid != uid) return;
 
       // Best-effort; do not block profile save UX.
       unawaited(
@@ -1523,12 +1510,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       }
 
       if (widget.fromOnboarding) {
-        await _finishToHomeShellRoot();
+        Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
+          "/auth", (route) => false,
+        );
         return;
       }
 
       if (widget.inline) {
         _formDirty = false;
+        _photoUrl = finalPhotoUrl;
         _localPhotoX = null;
         _localPhotoBytes = null;
         widget.onSaved?.call();
