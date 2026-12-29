@@ -19,6 +19,14 @@ on:
         description: Upload resulting IPA to TestFlight (true/false)
         required: false
         default: "false"
+      production_release:
+        description: Build non-tester production flags from an approved main commit
+        type: boolean
+        default: false
+      production_source:
+        description: Production checkout ref (use an exact main commit for an existing release)
+        required: false
+        default: main
 
 jobs:
   inspect-testflight:
@@ -55,6 +63,8 @@ jobs:
       BUILD_FLAVOR: ${{ inputs.build_flavor }}
       EXPORT_METHOD: ${{ inputs.export_method }}
       UPLOAD_TO_TESTFLIGHT: ${{ inputs.upload_to_testflight }}
+      PRODUCTION_RELEASE: ${{ inputs.production_release }}
+      IOS_UPDATE_URL: ${{ vars.IOS_UPDATE_URL }}
       IOS_CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
       IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
       IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
@@ -65,6 +75,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.production_release && inputs.production_source || github.sha }}
+          fetch-depth: 0
+
+      - name: Verify production checkout is on main
+        if: ${{ inputs.production_release }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          echo "Verified production application source: $(git rev-parse HEAD)"
 
       - name: Locate Flutter project root
         shell: bash
@@ -155,6 +176,43 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub
 
+      - name: Prepare production defines
+        if: ${{ inputs.production_release }}
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/release
+          python3 - <<'PY'
+          import json, os, re, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools/scripts").resolve()))
+          from release_parameters import resolve
+          version = re.search(r"^version:\s*(\S+)\s*$", Path("pubspec.yaml").read_text(encoding="utf-8-sig"), re.MULTILINE)
+          if not version:
+              raise SystemExit("Missing pubspec version")
+          release = resolve(version[1], {"INPUT_RELEASE_CHANNEL": "prod", "IOS_UPDATE_URL": os.environ.get("IOS_UPDATE_URL", "")})
+          defines = {
+              "PROX_APP_VERSION": release["APP_VERSION"],
+              "PROX_APP_VERSION_SHORT": release["APP_VERSION_SHORT"],
+              "PROX_RELEASE_CHANNEL": "prod",
+              "PROX_TESTER": "false",
+              "PROX_TESTER_BUILD": "false",
+              "PROX_PUBLIC_APK_URL": release["PUBLIC_APK_URL"],
+              "PROX_IOS_UPDATE_URL": release["IOS_UPDATE_URL"],
+              "PROX_ENFORCE_MINIMUM_VERSION": "true",
+              "PROX_MIN_REQUIRED_VERSION": release["APP_VERSION"],
+              "PROX_TESTER_GUIDE_URL": "https://prox-us.com/tester-guide",
+              "PROX_TESTER_SUPPORT_URL": "https://prox-us.com/tester-support",
+              "PROX_ENABLE_BUSINESS_MODE": "false",
+              "PROX_BUSINESS_MODE_FORCE_OFF": "true",
+              "PROX_PRO_MODE_PREVIEW_ENABLED": "false",
+              "PROX_EXTERNAL_CHECKOUT_SESSION_URL": "",
+          }
+          Path("artifacts/release/ios-production-defines.json").write_text(json.dumps(defines, indent=2) + "\n")
+          print("Prepared production defines for " + release["APP_VERSION"])
+          PY
+
       - name: Install signing certificate and provisioning profile
         shell: bash
         run: |
@@ -236,11 +294,45 @@ jobs:
           </plist>
           EOF
 
-          flutter build ipa --release \
-            --export-options-plist=ios/ExportOptions.plist \
-            --dart-define=PROX_TESTER=true \
-            --dart-define=PROX_TESTER_BUILD=true \
-            "--dart-define=BUILD_FLAVOR=${BUILD_FLAVOR}"
+          if [[ "${PRODUCTION_RELEASE}" == "true" ]]; then
+            flutter build ipa --release \
+              --export-options-plist=ios/ExportOptions.plist \
+              --dart-define-from-file=artifacts/release/ios-production-defines.json \
+              "--dart-define=BUILD_FLAVOR=${BUILD_FLAVOR}"
+          else
+            flutter build ipa --release \
+              --export-options-plist=ios/ExportOptions.plist \
+              --dart-define=PROX_TESTER=true \
+              --dart-define=PROX_TESTER_BUILD=true \
+              "--dart-define=BUILD_FLAVOR=${BUILD_FLAVOR}"
+          fi
+
+      - name: Verify production IPA version and normalize asset name
+        if: ${{ inputs.production_release }}
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, plistlib, re, sys, zipfile
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools/scripts").resolve()))
+          from verify_release_artifacts import validate_ios
+          version = json.loads(Path("artifacts/release/ios-production-defines.json").read_text())["PROX_APP_VERSION"]
+          ipas = list(Path("build/ios/ipa").glob("*.ipa"))
+          if len(ipas) != 1:
+              raise SystemExit("Expected exactly one signed IPA")
+          ipa = ipas[0]
+          with zipfile.ZipFile(ipa) as archive:
+              names = [name for name in archive.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info.plist", name)]
+              if len(names) != 1:
+                  raise SystemExit("IPA must contain exactly one application Info.plist")
+              validate_ios(plistlib.loads(archive.read(names[0])), version)
+          target = ipa.with_name("app-release.ipa")
+          if ipa != target:
+              ipa.rename(target)
+          print("Verified production IPA " + version)
+          PY
 
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v4

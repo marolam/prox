@@ -105,6 +105,15 @@ TestFlight path from PC (no Mac required):
   - `upload_to_testflight=true`
 4. Wait for completion, then check App Store Connect -> TestFlight for processing status.
 
+To publish iOS for an existing production release, also select
+`production_release=true` and set `production_source` to the exact `main` commit
+that produced the published Android release. The workflow verifies that this
+commit is contained in `main`, uses production rather than tester flags, and
+checks the IPA bundle ID and version before uploading. The signed IPA is named
+`app-release.ipa`. The default remains tester mode for standalone device testing.
+This workflow uploads to TestFlight and retains the IPA as a workflow artifact;
+it does not replace the published GitHub release or activate an update policy.
+
 Fast CLI helper in this repo:
 
 - `tools/scripts/run_ios_cloud_compile_and_download.ps1`
